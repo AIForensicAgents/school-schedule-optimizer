@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>School Schedule Optimizer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/sortablejs@1.15.0/Sortable.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['Inter', 'sans-serif'] },
+      colors: {
+        brand: { 50:'#f0f4ff', 100:'#dbe4ff', 200:'#bac8ff', 300:'#91a7ff', 400:'#748ffc', 500:'#5c7cfa', 600:'#4c6ef5', 700:'#4263eb', 800:'#3b5bdb', 900:'#364fc7' },
+        accent: { 400:'#ffa94d', 500:'#ff922b', 600:'#fd7e14' },
+        success: { 400:'#69db7c', 500:'#51cf66', 600:'#40c057' },
+        danger: { 400:'#ff8787', 500:'#ff6b6b', 600:'#fa5252' }
+      }
+    }
+  }
+}
+</script>
+<style>
+* { -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Inter', sans-serif; background: #0f172a; min-height: 100vh; overscroll-behavior: none; }
+.glass { background: rgba(255,255,255,0.06); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+.glass-light { background: rgba(255,255,255,0.1); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.12); }
+.card-hover { transition: transform 0.2s, box-shadow 0.2s; }
+.card-hover:active { transform: scale(0.98); }
+.gradient-text { background: linear-gradient(135deg, #748ffc, #ff922b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.priority-high { border-left: 4px solid #fa5252; }
+.priority-medium { border-left: 4px solid #ff922b; }
+.priority-low { border-left: 4px solid #51cf66; }
+.fade-in { animation: fadeIn 0.3s ease-out; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+.slide-up { animation: slideUp 0.4s ease-out; }
+@keyframes slideUp { from { opacity:0; transform:translateY(100%); } to { opacity:1; transform:translateY(0); } }
+.pulse-glow { animation: pulseGlow 2s ease-in-out infinite; }
+@keyframes pulseGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(92,124,250,0.4); } 50% { box-shadow: 0 0 20px 4px rgba(92,124,250,0.2); } }
+input, select, textarea { color: white !important; }
+input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.4) !important; }
+select option { background: #1e293b; color: white; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+.nav-item { min-height: 44px; min-width: 44px; }
+.touch-target { min-height: 44px; display: flex; align-items: center; }
+.modal-overlay { background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); }
+.time-block { transition: all 0.2s; }
+.time-block:hover { transform: translateX(4px); }
+.completed { opacity: 0.5; text-decoration: line-through; }
+.rhythm-bar { height: 6px; border-radius: 3px; transition: width 0.5s ease; }
+</style>
+</head>
+<body class="text-white">
+
+<div id="app" class="max-w-lg mx-auto min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="px-4 pt-6 pb-3 flex items-center justify-between">
+    <div>
+      <h1 class="text-xl font-800 gradient-text">📚 Schedule Optimizer</h1>
+      <p class="text-xs text-gray-400 mt-0.5" id="dateDisplay"></p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="showSettings()" class="nav-item w-10 h-10 rounded-full glass flex items-center justify-center text-lg hover:bg-white/10 transition">⚙️</button>
+      <button onclick="showProfile()" class="nav-item w-10 h-10 rounded-full glass flex items-center justify-center text-lg hover:bg-white/10 transition">👤</button>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 overflow-y-auto px-4 pb-24" id="mainContent">
+    <!-- Loading State -->
+    <div id="loadingState" class="flex flex-col items-center justify-center py-20">
+      <div class="w-12 h-12 border-3 border-brand-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <p class="text-gray-400 text-sm">Loading your schedule...</p>
+    </div>
+
+    <!-- Onboarding -->
+    <div id="onboardingView" class="hidden fade-in">
+      <div class="text-center py-8">
+        <div class="text-6xl mb-4">🎓</div>
+        <h2 class="text-2xl font-700 mb-2">Welcome!</h2>
+        <p class="text-gray-400 text-sm mb-6 px-4">Let's set up your schedule optimizer. Tell me about your rhythm so I can plan around when your brain works best.</p>
+      </div>
+      <div class="space-y-4">
+        <div class="glass rounded-2xl p-4">
+          <label class="text-xs font-600 text-gray-300 mb-2 block">😴 What time do you usually wake up?</label>
+          <input type="time" id="onbWake" value="07:00" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <label class="text-xs font-600 text-gray-300 mb-2 block">🌙 What time do you go to sleep?</label>
+          <input type="time" id="onbSleep" value="23:00" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <label class="text-xs font-600 text-gray-300 mb-2 block">🏫 School hours (e.g., 8:00 AM - 3:00 PM)</label>
+          <div class="flex gap-2">
+            <input type="time" id="onbSchoolStart" value="08:00" class="flex-1 bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+            <span class="flex items-center text-gray-400">→</span>
+            <input type="time" id="onbSchoolEnd" value="15:00" class="flex-1 bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+          </div>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <label class="text-xs font-600 text-gray-300 mb-2 block">🧠 When do you focus best?</label>
+          <select id="onbPeakFocus" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+            <option value="morning">🌅 Morning (before school)</option>
+            <option value="afternoon" selected>☀️ Afternoon (right after school)</option>
+            <option value="evening">🌆 Evening (after dinner)</option>
+            <option value="night">🌙 Night owl</option>
+          </select>
+        </div>
+        <button onclick="completeOnboarding()" class="w-full bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-4 rounded-2xl text-sm pulse-glow touch-target hover:opacity-90 transition">
+          🚀 Let's Optimize My Schedule!
+        </button>
+      </div>
+    </div>
+
+    <!-- Dashboard View -->
+    <div id="dashboardView" class="hidden fade-in space-y-4">
+      <!-- Today's Summary -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-600 text-sm">📊 Today's Overview</h3>
+          <span id="todayProgress" class="text-xs bg-brand-500/20 text-brand-300 px-2 py-1 rounded-full">0/0 done</span>
+        </div>
+        <div class="w-full bg-white/10 rounded-full h-2 mb-3">
+          <div id="progressBar" class="bg-gradient-to-r from-brand-400 to-accent-400 h-2 rounded-full transition-all duration-500" style="width:0%"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-white/5 rounded-xl p-2">
+            <div id="statTasks" class="text-lg font-700 text-brand-300">0</div>
+            <div class="text-[10px] text-gray-400">Tasks</div>
+          </div>
+          <div class="bg-white/5 rounded-xl p-2">
+            <div id="statHours" class="text-lg font-700 text-accent-400">0h</div>
+            <div class="text-[10px] text-gray-400">Study Time</div>
+          </div>
+          <div class="bg-white/5 rounded-xl p-2">
+            <div id="statUrgent" class="text-lg font-700 text-danger-400">0</div>
+            <div class="text-[10px] text-gray-400">Urgent</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cognitive Rhythm -->
+      <div class="glass rounded-2xl p-4">
+        <h3 class="font-600 text-sm mb-3">🧠 Your Focus Rhythm Today</h3>
+        <div id="rhythmChart" class="space-y-2"></div>
+      </div>
+
+      <!-- Optimized Schedule -->
+      <div class="flex items-center justify-between mb-1">
+        <h3 class="font-600 text-sm">📋 Optimized Study Plan</h3>
+        <button onclick="regenerateSchedule()" class="text-xs text-brand-300 bg-brand-500/20 px-3 py-1.5 rounded-full hover:bg-brand-500/30 transition touch-target">
+          🔄 Re-optimize
+        </button>
+      </div>
+      <div id="scheduleBlocks" class="space-y-2"></div>
+
+      <!-- Empty State -->
+      <div id="emptySchedule" class="hidden text-center py-8">
+        <div class="text-4xl mb-3">📝</div>
+        <p class="text-gray-400 text-sm mb-1">No tasks yet!</p>
+        <p class="text-gray-500 text-xs">Tap the + button to add assignments</p>
+      </div>
+    </div>
+
+    <!-- Tasks View -->
+    <div id="tasksView" class="hidden fade-in space-y-3">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-600">📚 All Tasks</h3>
+        <select id="taskFilter" onchange="renderTasks()" class="bg-white/10 rounded-xl px-3 py-2 text-xs outline-none">
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+          <option value="overdue">Overdue</option>
+        </select>
+      </div>
+      <div id="tasksList" class="space-y-2"></div>
+      <div id="emptyTasks" class="hidden text-center py-8">
+        <div class="text-4xl mb-3">✨</div>
+        <p class="text-gray-400 text-sm">No tasks to show</p>
+      </div>
+    </div>
+
+    <!-- Extracurriculars View -->
+    <div id="extrasView" class="hidden fade-in space-y-3">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-600">🎯 Extracurriculars</h3>
+        <button onclick="showAddExtra()" class="text-xs text-brand-300 bg-brand-500/20 px-3 py-1.5 rounded-full hover:bg-brand-500/30 transition touch-target">+ Add</button>
+      </div>
+      <div id="extrasList" class="space-y-2"></div>
+      <div id="emptyExtras" class="hidden text-center py-8">
+        <div class="text-4xl mb-3">🏀</div>
+        <p class="text-gray-400 text-sm mb-1">No extracurriculars yet</p>
+        <p class="text-gray-500 text-xs">Add your clubs, sports, and activities</p>
+      </div>
+    </div>
+
+    <!-- Insights View -->
+    <div id="insightsView" class="hidden fade-in space-y-4">
+      <h3 class="font-600 mb-2">💡 AI Insights</h3>
+      <div id="insightsContent" class="space-y-3">
+        <div class="glass rounded-2xl p-4 text-center py-8">
+          <div class="text-4xl mb-3">🤖</div>
+          <p class="text-gray-400 text-sm mb-3">Get AI-powered insights about your schedule</p>
+          <button onclick="generateInsights()" class="bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-3 px-6 rounded-xl text-sm hover:opacity-90 transition touch-target">
+            ✨ Generate Insights
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 left-0 right-0 glass border-t border-white/10 px-2 pb-safe z-40">
+    <div class="max-w-lg mx-auto flex items-center justify-around py-2">
+      <button onclick="switchView('dashboard')" class="nav-item flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition" data-nav="dashboard">
+        <span class="text-lg">🏠</span>
+        <span class="text-[10px]">Home</span>
+      </button>
+      <button onclick="switchView('tasks')" class="nav-item flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition" data-nav="tasks">
+        <span class="text-lg">📚</span>
+        <span class="text-[10px]">Tasks</span>
+      </button>
+      <button onclick="showAddTask()" class="nav-item w-14 h-14 -mt-6 bg-gradient-to-br from-brand-500 to-accent-500 rounded-full flex items-center justify-center text-2xl shadow-lg shadow-brand-500/30 hover:scale-105 active:scale-95 transition pulse-glow">
+        +
+      </button>
+      <button onclick="switchView('extras')" class="nav-item flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition" data-nav="extras">
+        <span class="text-lg">🎯</span>
+        <span class="text-[10px]">Activities</span>
+      </button>
+      <button onclick="switchView('insights')" class="nav-item flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition" data-nav="insights">
+        <span class="text-lg">💡</span>
+        <span class="text-[10px]">Insights</span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- Add Task Modal -->
+<div id="addTaskModal" class="fixed inset-0 z-50 hidden">
+  <div class="modal-overlay absolute inset-0" onclick="closeAddTask()"></div>
+  <div class="absolute bottom-0 left-0 right-0 bg-slate-900 rounded-t-3xl p-5 slide-up max-h-[85vh] overflow-y-auto">
+    <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4"></div>
+    <h3 class="font-700 text-lg mb-4">📝 Add New Task</h3>
+    <div class="space-y-3">
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Assignment Name *</label>
+        <input type="text" id="taskName" placeholder="e.g., AP History Essay" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+      </div>
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Subject / Class</label>
+        <input type="text" id="taskSubject" placeholder="e.g., AP US History" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">Due Date *</label>
+          <input type="date" id="taskDue" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+        </div>
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">Due Time</label>
+          <input type="time" id="taskDueTime" value="23:59" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">Est. Hours</label>
+          <input type="number" id="taskHours" placeholder="2" min="0.5" step="0.5" value="1" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+        </div>
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">Type</label>
+          <select id="taskType" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+            <option value="homework">📄 Homework</option>
+            <option value="exam">📝 Exam/Quiz</option>
+            <option value="project">🎨 Project</option>
+            <option value="reading">📖 Reading</option>
+            <option value="other">📌 Other</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Difficulty</label>
+        <div class="flex gap-2">
+          <button onclick="setDifficulty(1)" class="diff-btn flex-1 bg-white/10 rounded-xl py-2 text-xs transition hover:bg-success-500/20" data-diff="1">😊 Easy</button>
+          <button onclick="setDifficulty(2)" class="diff-btn flex-1 bg-white/10 rounded-xl py-2 text-xs transition hover:bg-accent-500/20" data-diff="2">😐 Medium</button>
+          <button onclick="setDifficulty(3)" class="diff-btn flex-1 bg-white/10 rounded-xl py-2 text-xs transition hover:bg-danger-500/20" data-diff="3">😤 Hard</button>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Notes (optional)</label>
+        <textarea id="taskNotes" rows="2" placeholder="Any details..." class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 resize-none"></textarea>
+      </div>
+      <button onclick="saveTask()" class="w-full bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-4 rounded-2xl text-sm hover:opacity-90 transition touch-target">
+        ✅ Add Task
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Extra Modal -->
+<div id="addExtraModal" class="fixed inset-0 z-50 hidden">
+  <div class="modal-overlay absolute inset-0" onclick="closeAddExtra()"></div>
+  <div class="absolute bottom-0 left-0 right-0 bg-slate-900 rounded-t-3xl p-5 slide-up max-h-[85vh] overflow-y-auto">
+    <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4"></div>
+    <h3 class="font-700 text-lg mb-4">🎯 Add Extracurricular</h3>
+    <div class="space-y-3">
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Activity Name *</label>
+        <input type="text" id="extraName" placeholder="e.g., Basketball Practice" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+      </div>
+      <div>
+        <label class="text-xs font-600 text-gray-300 mb-1 block">Days of Week</label>
+        <div class="flex gap-1 flex-wrap" id="dayPicker">
+          <button onclick="toggleDay(this,'Mon')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Mon</button>
+          <button onclick="toggleDay(this,'Tue')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Tue</button>
+          <button onclick="toggleDay(this,'Wed')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Wed</button>
+          <button onclick="toggleDay(this,'Thu')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Thu</button>
+          <button onclick="toggleDay(this,'Fri')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Fri</button>
+          <button onclick="toggleDay(this,'Sat')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Sat</button>
+          <button onclick="toggleDay(this,'Sun')" class="day-btn bg-white/10 rounded-lg px-3 py-2 text-xs transition">Sun</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">Start Time</label>
+          <input type="time" id="extraStart" value="16:00" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+        </div>
+        <div>
+          <label class="text-xs font-600 text-gray-300 mb-1 block">End Time</label>
+          <input type="time" id="extraEnd" value="18:00" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+        </div>
+      </div>
+      <button onclick="saveExtra()" class="w-full bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-4 rounded-2xl text-sm hover:opacity-90 transition touch-target">
+        ✅ Add Activity
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="fixed inset-0 z-50 hidden">
+  <div class="modal-overlay absolute inset-0" onclick="closeSettings()"></div>
+  <div class="absolute bottom-0 left-0 right-0 bg-slate-900 rounded-t-3xl p-5 slide-up max-h-[85vh] overflow-y-auto">
+    <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4"></div>
+    <h3 class="font-700 text-lg mb-4">⚙️ Settings</h3>
+    <div class="space-y-3">
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">😴 Wake Time</label>
+        <input type="time" id="setWake" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">🌙 Sleep Time</label>
+        <input type="time" id="setSleep" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">🏫 School Hours</label>
+        <div class="flex gap-2">
+          <input type="time" id="setSchoolStart" class="flex-1 bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+          <span class="flex items-center text-gray-400">→</span>
+          <input type="time" id="setSchoolEnd" class="flex-1 bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+        </div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">🧠 Peak Focus Time</label>
+        <select id="setPeakFocus" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400">
+          <option value="morning">🌅 Morning</option>
+          <option value="afternoon">☀️ Afternoon</option>
+          <option value="evening">🌆 Evening</option>
+          <option value="night">🌙 Night</option>
+        </select>
+      </div>
+      <button onclick="saveSettings()" class="w-full bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-4 rounded-2xl text-sm hover:opacity-90 transition touch-target">
+        💾 Save Settings
+      </button>
+      <button onclick="clearAllData()" class="w-full bg-danger-500/20 text-danger-400 font-600 py-3 rounded-2xl text-xs hover:bg-danger-500/30 transition touch-target">
+        🗑️ Clear All Data
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Modal -->
+<div id="profileModal" class="fixed inset-0 z-50 hidden">
+  <div class="modal-overlay absolute inset-0" onclick="closeProfile()"></div>
+  <div class="absolute bottom-0 left-0 right-0 bg-slate-900 rounded-t-3xl p-5 slide-up">
+    <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4"></div>
+    <h3 class="font-700 text-lg mb-4">👤 Profile</h3>
+    <div class="space-y-3">
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">Your Name</label>
+        <input type="text" id="profileName" placeholder="What should we call you?" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <label class="text-xs font-600 text-gray-300 mb-2 block">Grade</label>
+        <select id="profileGrade" class="w-full bg-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-brand-400 touch-target">
+          <option value="9">9th Grade (Freshman)</option>
+          <option value="10">10th Grade (Sophomore)</option>
+          <option value="11" selected>11th Grade (Junior)</option>
+          <option value="12">12th Grade (Senior)</option>
+        </select>
+      </div>
+      <button onclick="saveProfile()" class="w-full bg-gradient-to-r from-brand-500 to-brand-700 text-white font-600 py-4 rounded-2xl text-sm hover:opacity-90 transition touch-target">
+        💾 Save Profile
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed top-4 left-4 right-4 z-50 hidden">
+  <div class="max-w-lg mx-auto glass rounded-2xl px-4 py-3 text-sm font-500 text-center fade-in" id="toastContent"></div>
+</div>
+
+<!-- AI Loading Overlay -->
+<div id="aiLoading" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center">
+  <div class="glass rounded-2xl p-8 text-center max-w-xs mx-4">
+    <div class="text-4xl mb-3 animate-bounce">🤖</div>
+    <p class="font-600 mb-1" id="aiLoadingTitle">Optimizing...</p>
+    <p class="text-xs text-gray-400" id="aiLoadingDesc">AI is analyzing your schedule</p>
+  </div>
+</div>
+
+<script>
+// Global AI tracking
+window.aiTotalInputTokens = 0;
+window.aiTotalOutputTokens = 0;
+window.aiTotalTime = 0;
+window.aiTimeByAlias = {};
+
+// State
+let state = {
+  onboarded: false,
+  profile: { name: '', grade: '11' },
+  settings: {
+    wakeTime: '07:00',
+    sleepTime: '23:00',
+    schoolStart: '08:00',
+    schoolEnd: '15:00',
+    peakFocus: 'afternoon'
+  },
+  tasks: [],
+  extras: [],
+  schedule: [],
+  currentView: 'dashboard'
+};
+
+let selectedDifficulty = 2;
+let selectedDays = [];
+
+// Helpers
+function generateId() { return Date.now().toString(36) + Math.random().toString(36).substr(2, 5); }
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem('scheduleOptState');
+    if (saved) state = { ...state, ...JSON.parse(saved) };
+  } catch(e) {}
+}
+
+function saveState() {
+  localStorage.setItem('scheduleOptState', JSON.stringify(state));
+}
+
+function showToast(msg, duration = 3000) {
+  const t = document.getElementById('toast');
+  document.getElementById('toastContent').textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), duration);
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function formatTime(timeStr) {
+  if (!timeStr) return '';
+  const [h, m] = timeStr.split(':');
+  const hr = parseInt(h);
+  return `${hr > 12 ? hr - 12 : hr || 12}:${m} ${hr >= 12 ? 'PM' : 'AM'}`;
+}
+
+function daysUntil(dateStr) {
+  const now = new Date();
+  now.setHours(0,0,0,0);
+  const due = new Date(dateStr);
+  due.setHours(0,0,0,0);
+  return Math.ceil((due - now) / (1000 * 60 * 60 * 24));
+}
+
+function todayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getDayName() {
+  return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];
+}
+
+// AI Helper
+async function callAI(prompt, retries = 3) {
+  const start = Date.now();
+  for (let i = 0; i < retries; i++) {
+    try {
+      const res = await fetch('https://16504442930.work/run_prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          alias: 'genericAI',
+          params: { prompt }
+        })
+      });
+      const data = await res.json();
+      const elapsed = Date.now() - start;
+      window.aiTotalTime += elapsed;
+      window.aiTimeByAlias['genericAI'] = (window.aiTimeByAlias['genericAI'] || 0) + elapsed;
+      if (data.input_tokens) window.aiTotalInputTokens += data.input_tokens;
+      if (data.output_tokens) window.aiTotalOutputTokens += data.output_tokens;
+      return data;
+    } catch(e) {
+      if (i === retries - 1) {
+        // Format error with AI
+        try {
+          const errRes = await fetch('https://16504442930.work/run_prompt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              alias: 'genericAI',
+              params: { prompt: `Reformat this error message to be user-friendly and help the user fix it. Error: ${e.message}. Full response: ${JSON.stringify(e)}. Return JSON with key "message" as a string.` }
+            })
+          });
+          const errData = await errRes.json();
+          showToast(errData.message || 'Something went wrong. Please try again.');
+        } catch(e2) {
+          showToast('⚠️ Network error. Please check your connection and try again.');
+        }
+        return null;
+      }
+      await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+    }
+  }
+}
+
+// Date display
+function updateDateDisplay() {
+  const now = new Date();
+  const opts = { weekday: 'long', month: 'long', day: 'numeric' };
+  document.getElementById('dateDisplay').textContent = now.toLocaleDateString('en-US', opts);
+}
+
+// Navigation
+function switchView(view) {
+  state.currentView = view;
+  ['dashboard','tasks','extras','insights'].forEach(v => {
+    document.getElementById(v + 'View').classList.add('hidden');
+  });
+  document.getElementById(view + 'View').classList.remove('hidden');
+  document.getElementById(view + 'View').classList.add('fade-in');
+
+  document.querySelectorAll('[data-nav]').forEach(btn => {
+    btn.classList.remove('bg-brand-500/20', 'text-brand-300');
+    btn.classList.add('text-gray-400');
+  });
+  const activeBtn = document.querySelector(`[data-nav="${view}"]`);
+  if (activeBtn) {
+    activeBtn.classList.add('bg-brand-500/20', 'text-brand-300');
+    activeBtn.classList.remove('text-gray-400');
+  }
+
+  if (view === 'dashboard') renderDashboard();
+  if (view === 'tasks') renderTasks();
+  if (view === 'extras') renderExtras();
+}
+
+// Onboarding
+function completeOnboarding() {
+  state.settings.wakeTime = document.getElementById('onbWake').value;
+  state.settings.sleepTime = document.getElementById('onbSleep').value;
+  state.settings.schoolStart = document.getElementById('onbSchoolStart').value;
+  state.settings.schoolEnd = document.getElementById('onbSchoolEnd').value;
+  state.settings.peakFocus = document.getElementById('onbPeakFocus').value;
+  state.onboarded = true;
+  saveState();
+  document.getElementById('onboardingView').classList.add('hidden');
+  switchView('dashboard');
+  showToast('🎉 You\'re all set! Add your first task!');
+}
+
+// Task CRUD
+function showAddTask() {
+  document.getElementById('addTaskModal').classList.remove('hidden');
+  document.getElementById('taskName').value = '';
+  document.getElementById('taskSubject').value = '';
+  document.getElementById('taskDue').value = '';
+  document.getElementById('taskDueTime').value = '23:59';
+  document.getElementById('taskHours').value = '1';
+  document.getElementById('taskType').value = 'homework';
+  document.getElementById('taskNotes').value = '';
+  selectedDifficulty = 2;
+  updateDifficultyUI();
+  // Set default due date to tomorrow
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  document.getElementById('taskDue').value = tomorrow.toISOString().split('T')[0];
+}
+
+function closeAddTask() {
+  document.getElementById('addTaskModal').classList.add('hidden');
+}
+
+function setDifficulty(d) {
+  selectedDifficulty = d;
+  updateDifficultyUI();
+}
+
+function updateDifficultyUI() {
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    const d = parseInt(btn.dataset.diff);
+    btn.classList.remove('bg-success-500/30', 'bg-accent-500/30', 'bg-danger-500/30', 'ring-2', 'ring-white/30');
+    if (d === selectedDifficulty) {
+      if (d === 1) btn.classList.add('bg-success-500/30', 'ring-2', 'ring-white/30');
+      if (d === 2) btn.classList.add('bg-accent-500/30', 'ring-2', 'ring-white/30');
+      if (d === 3) btn.classList.add('bg-danger-500/30', 'ring-2', 'ring-white/30');
+    }
+  });
+}
+
+function saveTask() {
+  const name = document.getElementById('taskName').value.trim();
+  const due = document.getElementById('taskDue').value;
+  if (!name || !due) {
+    showToast('⚠️ Please fill in the task name and due date');
+    return;
+  }
+  const task = {
+    id: generateId(),
+    name,
+    subject: document.getElementById('taskSubject').value.trim(),
+    dueDate: due,
+    dueTime: document.getElementById('taskDueTime').value,
+    estimatedHours: parseFloat(document.getElementById('taskHours').value) || 1,
+    type: document.getElementById('taskType').value,
+    difficulty: selectedDifficulty,
+    notes: document.getElementById('taskNotes').value.trim(),
+    completed: false,
+    completedAt: null,
+    createdAt: new Date().toISOString()
+  };
+  state.tasks.push(task);
+  saveState();
+  closeAddTask();
+  showToast('✅ Task added! Optimizing schedule...');
+  regenerateSchedule();
+}
+
+function toggleTaskComplete(id) {
+  const task = state.tasks.find(t => t.id === id);
+  if (task) {
+    task.completed = !task.completed;
+    task.completedAt = task.completed ? new Date().toISOString() : null;
+    saveState();
+    renderDashboard();
+    renderTasks();
+    showToast(task.completed ? '🎉 Nice work!' : '↩️ Task uncompleted');
+  }
+}
+
+function deleteTask(id) {
+  state.tasks = state.tasks.filter(t => t.id !== id);
+  saveState();
+  renderTasks();
+  renderDashboard();
+  showToast('🗑️ Task deleted');
+}
+
+// Extras CRUD
+function showAddExtra() {
+  document.getElementById('addExtraModal').classList.remove('hidden');
+  document.getElementById('extraName').value = '';
+  document.getElementById('extraStart').value = '16:00';
+  document.getElementById('extraEnd').value = '18:00';
+  selectedDays = [];
+  document.querySelectorAll('.day-btn').forEach(b => {
+    b.classList.remove('bg-brand-500', 'text-white');
+  });
+}
+
+function closeAddExtra() {
+  document.getElementById('addExtraModal').classList.add('hidden');
+}
+
+function toggleDay(btn, day) {
+  if (selectedDays.includes(day)) {
+    selectedDays = selectedDays.filter(d => d !== day);
+    btn.classList.remove('bg-brand-500', 'text-white');
+  } else {
+    selectedDays.push(day);
+    btn.classList.add('bg-brand-500', 'text-white');
+  }
+}
+
+function saveExtra() {
+  const name = document.getElementById('extraName').value.trim();
+  if (!name) { showToast('⚠️ Please enter activity name'); return; }
+  if (selectedDays.length === 0) { showToast('⚠️ Please select at least one day'); return; }
+  const extra = {
+    id: generateId(),
+    name,
+    days: [...selectedDays],
+    startTime: document.getElementById('extraStart').value,
+    endTime: document.getElementById('extraEnd').value
+  };
+  state.extras.push(extra);
+  saveState();
+  closeAddExtra();
+  renderExtras();
+  showToast('✅ Activity added!');
+}
+
+function deleteExtra(id) {
+  state.extras = state.extras.filter(e => e.id !== id);
+  saveState();
+  renderExtras();
+  showToast('🗑️ Activity removed');
+}
+
+// Settings
+function showSettings() {
+  document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('setWake').value = state.settings.wakeTime;
+  document.getElementById('setSleep').value = state.settings.sleepTime;
+  document.getElementById('setSchoolStart').value = state.settings.schoolStart;
+  document.getElementById('setSchoolEnd').value = state.settings.schoolEnd;
+  document.getElementById('setPeakFocus').value = state.settings.peakFocus;
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+function saveSettings() {
+  state.settings.wakeTime = document.getElementById('setWake').value;
+  state.settings.sleepTime = document.getElementById('setSleep').value;
+  state.settings.schoolStart = document.getElementById('setSchoolStart').value;
+  state.settings.schoolEnd = document.getElementById('setSchoolEnd').value;
+  state.settings.peakFocus = document.getElementById('setPeakFocus').value;
+  saveState();
+  closeSettings();
+  showToast('✅ Settings saved!');
+  renderDashboard();
+}
+
+function clearAllData() {
+  if (confirm('Are you sure? This will delete all your tasks and settings.')) {
+    localStorage.removeItem('scheduleOptState');
+    location.reload();
+  }
+}
+
+// Profile
+function showProfile() {
+  document.getElementById('profileModal').classList.remove('hidden');
+  document.getElementById('profileName').value = state.profile.name;
+  document.getElementById('profileGrade').value = state.profile.grade;
+}
+
+function closeProfile() {
+  document.getElementById('profileModal').classList.add('hidden');
+}
+
+function saveProfile() {
+  state.profile.name = document.getElementById('profileName').value.trim();
+  state.profile.grade = document.getElementById('profileGrade').value;
+  saveState();
+  closeProfile();
+  showToast('✅ Profile saved!');
+}
+
+// Render Functions
+function renderRhythmChart() {
+  const container = document.getElementById('rhythmChart');
+  const s = state.settings;
+  const peakMap = {
+    morning: { peak: '6-8 AM', high: [6,7,8], med: [9,10,15,16], low: [20,21,22] },
+    afternoon: { peak: '3-5 PM', high: [15,16,17], med: [10,11,18,19], low: [6,7,21,22] },
+    evening: { peak: '6-8 PM', high: [18,19,20], med: [15,16,17,21], low: [6,7,8,9] },
+    night: { peak: '8-10 PM', high: [20,21,22], med: [18,19,23], low: [6,7,8,15,16] }
+  };
+  const rhythm = peakMap[s.peakFocus] || peakMap.afternoon;
+
+  const blocks = [
+    { label: 'Morning', hours: '6-8 AM', icon: '🌅' },
+    { label: 'Late Morning', hours: '9-11 AM', icon: '☀️' },
+    { label: 'Afternoon', hours: '3-5 PM', icon: '🌤️' },
+    { label: 'Evening', hours: '6-8 PM', icon: '🌆' },
+    { label: 'Night', hours: '9-11 PM', icon: '🌙' }
+  ];
+
+  const blockHours = [[6,7,8],[9,10,11],[15,16,17],[18,19,20],[21,22,23]];
+
+  container.innerHTML = blocks.map((b, i) => {
+    const hrs = blockHours[i];
+    let level = 0;
+    hrs.forEach(h => {
+      if (rhythm.high.includes(h)) level += 3;
+      else if (rhythm.med.includes(h)) level += 2;
+      else level += 1;
+    });
+    const pct = Math.min(100, (level / 9) * 100);
+    const color = pct > 70 ? 'from-green-400 to-green-500' : pct > 40 ? 'from-yellow-400 to-orange-400' : 'from-gray-500 to-gray-600';
+    return `
+      <div class="flex items-center gap-3">
+        <span class="text-sm w-6">${b.icon}</span>
+        <span class="text-xs text-gray-400 w-20">${b.label}</span>
+        <div class="flex-1 bg-white/10 rounded-full overflow-hidden">
+          <div class="rhythm-bar bg-gradient-to-r ${color}" style="width:${pct}%"></div>
+        </div>
+        <span class="text-[10px] text-gray-500 w-8">${pct > 70 ? '🔥' : pct > 40 ? '👍' : '😴'}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderDashboard() {
+  const pendingTasks = state.tasks.filter(t => !t.completed);
+  const completedToday = state.tasks.filter(t => t.completed && t.completedAt && t.completedAt.startsWith(todayStr()));
+  const todayTasks = state.tasks.filter(t => !t.completed);
+  const urgent = pendingTasks.filter(t => daysUntil(t.dueDate) <= 2);
+  const totalStudyHours = pendingTasks.reduce((s, t) => s + t.estimatedHours, 0);
+
+  document.getElementById('statTasks').textContent = pendingTasks.length;
+  document.getElementById('statHours').textContent = totalStudyHours.toFixed(1) + 'h';
+  document.getElementById('statUrgent').textContent = urgent.length;
+
+  const total = state.tasks.length;
+  const done = state.tasks.filter(t => t.completed).length;
+  document.getElementById('todayProgress').textContent = `${done}/${total} done`;
+  document.getElementById('progressBar').style.width = total > 0 ? `${(done/total)*100}%` : '0%';
+
+  renderRhythmChart();
+  renderScheduleBlocks();
+}
+
+function calculatePriority(task) {
+  const days = daysUntil(task.dueDate);
+  let score = 0;
+  // Urgency: fewer days = higher priority
+  if (days <= 0) score += 100;
+  else if (days === 1) score += 80;
+  else if (days <= 3) score += 60;
+  else if (days <= 7) score += 30;
+  else score += 10;
+  // Difficulty weight
+  score += task.difficulty * 10;
+  // Type weight (exams > projects > homework)
+  if (task.type === 'exam') score += 20;
+  else if (task.type === 'project') score += 15;
+  // Hours (more hours = plan earlier)
+  score += Math.min(task.estimatedHours * 5, 25);
+  return score;
+}
+
+function renderScheduleBlocks() {
+  const container = document.getElementById('scheduleBlocks');
+  const empty = document.getElementById('emptySchedule');
+  const pendingTasks = state.tasks.filter(t => !t.completed).sort((a, b) => calculatePriority(b) - calculatePriority(a));
+
+  if (pendingTasks.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  // Build study blocks based on settings
+  const s = state.settings;
+  const dayName = getDayName();
+  const todayExtras = state.extras.filter(e => e.days.includes(dayName));
+
+  // Determine available time slots
+  const slots = [];
+  const schoolEndH = parseInt(s.schoolEnd.split(':')[0]);
+  const sleepH = parseInt(s.sleepTime.split(':')[0]);
+  const wakeH = parseInt(s.wakeTime.split(':')[0]);
+
+  // Morning slot (before school)
+  if (wakeH < parseInt(s.schoolStart.split(':')[0]) - 1) {
+    slots.push({ label: '🌅 Morning Focus', time: `${formatTime(s.wakeTime)} - ${formatTime(s.schoolStart)}`, quality: s.peakFocus === 'morning' ? 'peak' : 'low' });
+  }
+
+  // After school slots
+  let afterSchoolStart = schoolEndH;
+  todayExtras.forEach(ex => {
+    const exStart = parseInt(ex.startTime.split(':')[0]);
+    const exEnd = parseInt(ex.endTime.split(':')[0]);
+    if (afterSchoolStart < exStart) {
+      slots.push({ label: '☀️ Study Block', time: `${formatTime(afterSchoolStart + ':00')} - ${formatTime(ex.startTime)}`, quality: s.peakFocus === 'afternoon' ? 'peak' : 'medium' });
+    }
+    slots.push({ label: `🎯 ${ex.name}`, time: `${formatTime(ex.startTime)} - ${formatTime(ex.endTime)}`, quality: 'blocked', isExtra: true });
+    afterSchoolStart = exEnd;
+  });
+
+  // Evening study
+  if (afterSchoolStart < sleepH - 1) {
+    const midpoint = afterSchoolStart + Math.floor((sleepH - afterSchoolStart) / 2);
+    if (midpoint - afterSchoolStart >= 1) {
+      slots.push({ label: '🌆 Study Session', time: `${formatTime(afterSchoolStart + ':00')} - ${formatTime(midpoint + ':00')}`, quality: s.peakFocus === 'evening' ? 'peak' : 'medium' });
+    }
+    if (sleepH - 1 - midpoint >= 1) {
+      slots.push({ label: '🌙 Night Study', time: `${formatTime(midpoint + ':00')} - ${formatTime((sleepH - 1) + ':00')}`, quality: s.peakFocus === 'night' ? 'peak' : 'low' });
+    }
+  }
+
+  // Wind down
+  slots.push({ label: '😴 Wind Down', time: `${formatTime((sleepH - 1) + ':00')} - ${formatTime(s.sleepTime)}`, quality: 'rest', isRest: true });
+
+  // Assign tasks to slots
+  let taskIdx = 0;
+  const assignedSlots = slots.map(slot => {
+    if (slot.isExtra || slot.isRest) return slot;
+    if (taskIdx < pendingTasks.length) {
+      const task = pendingTasks[taskIdx];
+      taskIdx++;
+      return { ...slot, task };
+    }
+    return { ...slot, free: true };
+  });
+
+  container.innerHTML = assignedSlots.map(slot => {
+    if (slot.isExtra) {
+      return `<div class="glass rounded-xl p-3 border-l-4 border-brand-400 time-block">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-xs text-brand-300 font-500">${slot.time}</p>
+            <p class="text-sm font-600">${slot.label}</p>
+          </div>
+          <span class="text-xl">🏃</span>
+        </div>
+      </div>`;
+    }
+    if (slot.isRest) {
+      return `<div class="glass rounded-xl p-3 border-l-4 border-purple-400/50 time-block opacity-60">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-xs text-purple-300 font-500">${slot.time}</p>
+            <p class="text-sm font-600">${slot.label}</p>
+          </div>
+          <span class="text-xl">💤</span>
+        </div>
+      </div>`;
+    }
+    if (slot.task) {
+      const t = slot.task;
+      const days = daysUntil(t.dueDate);
+      const urgencyClass = days <= 1 ? 'priority-high' : days <= 3 ? 'priority-medium' : 'priority-low';
+      const urgencyLabel = days <= 0 ? '🔴 OVERDUE' : days === 1 ? '🟠 Due Tomorrow' : days <= 3 ? '🟡 Due Soon' : '🟢 ' + days + ' days';
+      const qualityBadge = slot.quality === 'peak' ? '<span class="text-[10px] bg-green-500/20 text-green-300 px-2 py-0.5 rounded-full">⚡ Peak Focus</span>' : '';
+      const typeEmoji = { homework: '📄', exam: '📝', project: '🎨', reading: '📖', other: '📌' }[t.type] || '📌';
+
+      return `<div class="glass rounded-xl p-3 ${urgencyClass} time-block card-hover cursor-pointer" onclick="toggleTaskComplete('${t.id}')">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 mb-1">
+              <p class="text-xs text-gray-400 font-500">${slot.time}</p>
+              ${qualityBadge}
+            </div>
+            <p class="text-sm font-600 truncate">${typeEmoji} ${t.name}</p>
+            <div class="flex items-center gap-2 mt-1 flex-wrap">
+              ${t.subject ? `<span class="text-[10px] bg-white/10 px-2 py-0.5 rounded-full">${t.subject}</span>` : ''}
+              <span class="text-[10px] text-gray-400">${urgencyLabel}</span>
+              <span class="text-[10px] text-gray-400">⏱ ${t.estimatedHours}h</span>
+            </div>
+          </div>
+          <div class="w-8 h-8 rounded-full border-2 ${t.completed ? 'bg-green-500 border-green-500' : 'border-white/20'} flex items-center justify-center flex-shrink-0 mt-1">
+            ${t.completed ? '✓' : ''}
+          </div>
+        </div>
+      </div>`;
+    }
+    return `<div class="glass rounded-xl p-3 border-l-4 border-white/10 time-block opacity-50">
+      <p class="text-xs text-gray-400 font-500">${slot.time}</p>
+      <p class="text-sm font-600 text-gray-500">${slot.label} — Free! 🎮</p>
+    </div>`;
+  }).join('');
+
+  // Show remaining unscheduled tasks
+  if (taskIdx < pendingTasks.length) {
+    const remaining = pendingTasks.slice(taskIdx);
+    container.innerHTML += `
+      <div class="mt-3 pt-3 border-t border-white/10">
+        <p class="text-xs text-gray-400 mb-2">📅 Plan for upcoming days</p>
+        ${remaining.map(t => {
+          const days = daysUntil(t.dueDate);
+          const urgencyClass = days <= 1 ? 'priority-high' : days <= 3 ? 'priority-medium' : 'priority-low';
+          const typeEmoji = { homework: '📄', exam: '📝', project: '🎨', reading: '📖', other: '📌' }[t.type] || '📌';
+          return `<div class="glass rounded-xl p-3 ${urgencyClass} time-block mb-2 card-hover cursor-pointer" onclick="toggleTaskComplete('${t.id}')">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-sm font-600">${typeEmoji} ${t.name}</p>
+                <p class="text-[10px] text-gray-400">Due ${formatDate(t.dueDate)} · ${t.estimatedHours}h</p>
+              </div>
+              <div class="w-7 h-7 rounded-full border-2 border-white/20 flex items-center justify-center flex-shrink-0"></div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+  }
+}
+
+function renderTasks() {
+  const filter = document.getElementById('taskFilter').value;
+  let tasks = [...state.tasks];
+
+  if (filter === 'pending') tasks = tasks.filter(t => !t.completed);
+  if (filter === 'completed') tasks = tasks.filter(t => t.completed);
+  if (filter === 'overdue') tasks = tasks.filter(t => !t.completed && daysUntil(t.dueDate) < 0);
+
+  tasks.sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    return calculatePriority(b) - calculatePriority(a);
+  });
+
+  const container = document.getElementById('tasksList');
+  const empty = document.getElementById('emptyTasks');
+
+  if (tasks.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  container.innerHTML = tasks.map(t => {
+    const days = daysUntil(t.dueDate);
+    const urgencyClass = t.completed ? '' : (days <= 1 ? 'priority-high' : days <= 3 ? 'priority-medium' : 'priority-low');
+    const typeEmoji = { homework: '📄', exam: '📝', project: '🎨', reading: '📖', other: '📌' }[t.type] || '📌';
+    const diffEmoji = ['','😊','😐','😤'][t.difficulty];
+
+    return `<div class="glass rounded-xl p-3 ${urgencyClass} ${t.completed ? 'opacity-50' : ''} fade-in card-hover">
+      <div class="flex items-start gap-3">
+        <button onclick="toggleTaskComplete('${t.id}')" class="w-8 h-8 rounded-full border-2 ${t.completed ? 'bg-green-500 border-green-500' : 'border-white/20 hover:border-white/40'} flex items-center justify-center flex-shrink-0 mt-0.5 touch-target transition">
+          ${t.completed ? '✓' : ''}
+        </button>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-600 ${t.completed ? 'line-through text-gray-500' : ''} truncate">${typeEmoji} ${t.name}</p>
+          <div class="flex items-center gap-2 mt-1 flex-wrap">
+            ${t.subject ? `<span class="text-[10px] bg-white/10 px-2 py-0.5 rounded-full">${t.subject}</span>` : ''}
+            <span class="text-[10px] text-gray-400">📅 ${formatDate(t.dueDate)}</span>
+            <span class="text-[10px] text-gray-400">⏱ ${t.estimatedHours}h</span>
+            <span class="text-[10px]">${diffEmoji}</span>
+          </div>
+          ${t.notes ? `<p class="text-[10px] text-gray-500 mt-1 truncate">${t.notes}</p>` : ''}
+        </div>
+        <button onclick="deleteTask('${t.id}')" class="text-gray-500 hover:text-danger-400 transition p-1 touch-target" title="Delete">
+          🗑️
+        </button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderExtras() {
+  const container = document.getElementById('extrasList');
+  const empty = document.getElementById('emptyExtras');
+
+  if (state.extras.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  container.innerHTML = state.extras.map(e => {
+    return `<div class="glass rounded-xl p-3 fade-in card-hover">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-sm font-600">🎯 ${e.name}</p>
+          <div class="flex items-center gap-2 mt-1">
+            <span class="text-[10px] text-gray-400">${e.days.join(', ')}</span>
+            <span class="text-[10px] text-gray-400">${formatTime(e.startTime)} - ${formatTime(e.endTime)}</span>
+          </div>
+        </div>
+        <button onclick="deleteExtra('${e.id}')" class="text-gray-500 hover:text-danger-400 transition p-1 touch-target">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// AI Schedule Optimization
+async function regenerateSchedule() {
+  const pendingTasks = state.tasks.filter(t => !t.completed);
+  if (pendingTasks.length === 0) {
+    renderDashboard();
+    return;
+  }
+
+  document.getElementById('aiLoading').classList.remove('hidden');
+  document.getElementById('aiLoadingTitle').textContent = '🧠 Optimizing Schedule...';
+  document.getElementById('aiLoadingDesc').textContent = 'AI is analyzing deadlines, difficulty & your focus patterns';
+
+  const today = todayStr();
+  const dayName = getDayName();
+  const taskSummary = pendingTasks.map(t => ({
+    name: t.name,
+    subject: t.subject,
+    dueDate: t.dueDate,
+    hours: t.estimatedHours,
+    type: t.type,
+    difficulty: t.difficulty,
+    daysUntilDue: daysUntil(t.dueDate)
+  }));
+
+  const extrasSummary = state.extras.filter(e => e.days.includes(dayName)).map(e => ({
+    name: e.name,
+    start: e.startTime,
+    end: e.endTime
+  }));
+
+  const prompt = `You are a schedule optimization expert for high school students. Given the following student data, generate an optimized study recommendation.
+
+STUDENT SETTINGS:
+- Wake time: ${state.settings.wakeTime}
+- Sleep time: ${state.settings.sleepTime}
+- School hours: ${state.settings.schoolStart} to ${state.settings.schoolEnd}
+- Peak focus time: ${state.settings.peakFocus}
+- Today: ${today} (${dayName})
+
+PENDING TASKS (sorted by your recommended priority):
+${JSON.stringify(taskSummary, null, 2)}
+
+TODAY'S EXTRACURRICULARS:
+${JSON.stringify(extrasSummary, null, 2)}
+
+OPTIMIZATION RULES:
+1. Schedule hardest/most urgent tasks during peak focus time
+2. Respect adolescent circadian rhythms (teens focus better later in the day typically)
+3. Include short breaks between study blocks (5-10 min)
+4. Never schedule during school hours or extracurriculars
+5. Don't schedule past wind-down time (1 hour before sleep)
+6. If a task can't fit today, flag it with a trade-off explanation
+
+Return a JSON object with exactly this structure:
+{
+  "recommendations": [
+    {
+      "taskName": string (the task name),
+      "suggestedTime": string (e.g. "3:30 PM - 5:00 PM"),
+      "reason": string (brief explanation why this time, max 50 chars),
+      "priority": string (one of: "critical", "high", "medium", "low")
+    }
+  ],
+  "tradeoffs": string (brief explanation of any tradeoffs or tasks that won't fit today, max 200 chars),
+  "tip": string (one personalized productivity tip for the student, max 100 chars)
+}`;
+
+  const result = await callAI(prompt);
+  document.getElementById('aiLoading').classList.add('hidden');
+
+  if (result && result.recommendations) {
+    state.schedule = result.recommendations;
+    state.lastOptimized = new Date().toISOString();
+    saveState();
+    showToast(result.tip || '✅ Schedule optimized!');
+  }
+  renderDashboard();
+}
+
+// AI Insights
+async function generateInsights() {
+  const pendingTasks = state.tasks.filter(t => !t.completed);
+  const completedTasks = state.tasks.filter(t => t.completed);
+
+  document.getElementById('aiLoading').classList.remove('hidden');
+  document.getElementById('aiLoadingTitle').textContent = '💡 Generating Insights...';
+  document.getElementById('aiLoadingDesc').textContent = 'Analyzing your study patterns and workload';
+
+  const prompt = `You are an AI academic advisor for a ${state.profile.grade || '11'}th grade student named "${state.profile.name || 'Student'}". Analyze their data and provide helpful insights.
+
+STUDENT DATA:
+- Peak focus: ${state.settings.peakFocus}
+- Total pending tasks: ${pendingTasks.length}
+- Total completed tasks: ${completedTasks.length}
+- Pending tasks: ${JSON.stringify(pendingTasks.map(t => ({ name: t.name, subject: t.subject, due: t.dueDate, hours: t.estimatedHours, difficulty: t.difficulty, type: t.type, daysLeft: daysUntil(t.dueDate) })))}
+- Extracurriculars: ${JSON.stringify(state.extras.map(e => ({ name: e.name, days: e.days })))}
+
+Provide actionable, encouraging insights. Be specific and reference their actual tasks.
+
+Return a JSON object with exactly this structure:
+{
+  "overallStatus": string (one of: "great", "good", "caution", "alert"),
+  "statusMessage": string (a friendly 1-line summary, max 80 chars),
+  "insights": [
+    {
+      "emoji": string (single emoji),
+      "title": string (max 30 chars),
+      "description": string (max 120 chars),
+      "type": string (one of: "positive", "warning", "tip", "info")
+    }
+  ],
+  "weeklyForecast": string (brief forecast of their week, max 150 chars),
+  "motivationalQuote": string (an inspiring quote relevant to students, max 100 chars)
+}
+
+Provide exactly 4-5 insights covering: workload balance, time management, upcoming crunch times, and a positive observation.`;
+
+  const result = await callAI(prompt);
+  document.getElementById('aiLoading').classList.add('hidden');
+
+  if (result) {
+    const container = document.getElementById('insightsContent');
+    const statusColors = {
+      great: 'from-green-500/20 to-green-500/5 border-green-500/30',
+      good: 'from-blue-500/20 to-blue-500/5 border-blue-500/30',
+      caution: 'from-yellow-500/20 to-yellow-500/5 border-yellow-500/30',
+      alert: 'from-red-500/20 to-red-500/5 border-red-500/30'
+    };
+    const statusEmojis = { great: '🌟', good: '👍', caution: '⚠️', alert: '🚨' };
+    const typeColors = {
+      positive: 'bg-green-500/10 border-green-500/20',
+      warning: 'bg-yellow-500/10 border-yellow-500/20',
+      tip: 'bg-blue-500/10 border-blue-500/20',
+      info: 'bg-purple-500/10 border-purple-500/20'
+    };
+
+    container.innerHTML = `
+      <div class="glass rounded-2xl p-4 bg-gradient-to-br ${statusColors[result.overallStatus] || statusColors.good} border fade-in">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-2xl">${statusEmojis[result.overallStatus] || '👍'}</span>
+          <span class="font-700">${result.statusMessage || 'Looking good!'}</span>
+        </div>
+      </div>
+      ${(result.insights || []).map(i => `
+        <div class="glass rounded-xl p-3 ${typeColors[i.type] || typeColors.info} border fade-in">
+          <div class="flex items-start gap-2">
+            <span class="text-lg">${i.emoji}</span>
+            <div>
+              <p class="text-sm font-600">${i.title}</p>
+              <p class="text-xs text-gray-300 mt-0.5">${i.description}</p>
+            </div>
+          </div>
+        </div>
+      `).join('')}
+      ${result.weeklyForecast ? `
+        <div class="glass rounded-xl p-3 fade-in">
+          <p class="text-xs font-600 text-gray-300 mb-1">📅 Weekly Forecast</p>
+          <p class="text-sm">${result.weeklyForecast}</p>
+        </div>
+      ` : ''}
+      ${result.motivationalQuote ? `
+        <div class="glass rounded-xl p-4 text-center fade-in bg-gradient-to-br from-brand-500/10 to-accent-500/10">
+          <p class="text-sm italic text-gray-300">"${result.motivationalQuote}"</p>
+        </div>
+      ` : ''}
+      <button onclick="generateInsights()" class="w-full glass text-brand-300 font-500 py-3 rounded-xl text-xs hover:bg-white/5 transition touch-target">
+        🔄 Refresh Insights
+      </button>
+    `;
+  }
+}
+
+// Initialize
+(async function init() {
+  loadState();
+  updateDateDisplay();
+
+  // Hide loading
+  setTimeout(() => {
+    document.getElementById('loadingState').classList.add('hidden');
+
+    if (!state.onboarded) {
+      document.getElementById('onboardingView').classList.remove('hidden');
+    } else {
+      switchView(state.currentView || 'dashboard');
+    }
+  }, 600);
+
+  // Set task due date default
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  document.getElementById('taskDue').value = tomorrow.toISOString().split('T')[0];
+})();
+</script>
+</body>
+</html>
